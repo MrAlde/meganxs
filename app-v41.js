@@ -60,120 +60,89 @@ function transactionTimestamp(r){
   return Number.isFinite(parsed) ? parsed : null;
 }
 
+function normalizeCategoryMatch(value){
+  return String(value || "").toUpperCase().replace(/[^A-Z0-9]+/g," ").trim().replace(/\s+/g," ");
+}
 function rebuildEffectiveAmounts(){
   effectiveMap = new Map();
   const indexed = rows.map((r,index)=>({r,index,ts:transactionTimestamp(r)}));
-
   for(const item of indexed){
-    const r = item.r;
+    const r=item.r;
     if(isAdjust(r)) continue;
-    effectiveMap.set(r.id,{
-      out:Number(r.debit) || 0,
-      in:Number(r.credit) || 0,
-      adjusted:false,
-      source:"",
-      amount:0,
-      effect:"",
-      deductedOut:0,
-      deductedIn:0
-    });
+    effectiveMap.set(r.id,{out:Number(r.debit)||0,in:Number(r.credit)||0,adjusted:false,source:"",amount:0,effect:"",deductedOut:0,deductedIn:0});
   }
-
-  const adjustments = indexed
-    .filter(item=>isAdjust(item.r))
-    .sort((a,b)=>{
-      if(a.ts !== null && b.ts !== null && a.ts !== b.ts) return a.ts-b.ts;
-      return a.index-b.index;
-    });
-
+  const adjustments=indexed.filter(item=>isAdjust(item.r)).sort((a,b)=>{
+    if(a.ts!==null&&b.ts!==null&&a.ts!==b.ts) return a.ts-b.ts;
+    return a.index-b.index;
+  });
   for(const item of adjustments){
-    const r = item.r;
-    const d = Number(r.debit) || 0;
-    const c = Number(r.credit) || 0;
-    let side = "";
-    let source = "";
-    let amount = 0;
-    let effect = "";
-
-    if(d > 0 && c <= 0){
-      side = "in";
-      source = "Debit";
-      amount = d;
-    }else if(c > 0 && d <= 0){
-      side = "out";
-      source = "Credit";
-      amount = c;
-    }else{
-      source = "Perlu cek";
-      amount = Math.max(0,d) + Math.max(0,c);
-      effect = "Tidak dapat dialokasikan: periksa nilai Debit dan Credit.";
-    }
-
-    let remaining = amount;
-    let allocated = 0;
-
-    if(side && r.bank && r.bank !== "BELUM TERBACA"){
-      const candidates = indexed
-        .filter(candidate=>{
-          if(isAdjust(candidate.r) || candidate.r.bank !== r.bank) return false;
-          if(item.ts !== null && candidate.ts !== null){
-            return candidate.ts < item.ts || (candidate.ts === item.ts && candidate.index < item.index);
-          }
-          return candidate.index < item.index;
-        })
-        .sort((a,b)=>{
-          if(a.ts !== null && b.ts !== null && a.ts !== b.ts) return b.ts-a.ts;
+    const r=item.r,d=Number(r.debit)||0,c=Number(r.credit)||0;
+    let side="",source="",amount=0;
+    if(d>0&&c<=0){side="in";source="Debit";amount=d;}
+    else if(c>0&&d<=0){side="out";source="Credit";amount=c;}
+    else{source="Perlu cek";amount=Math.max(0,d)+Math.max(0,c);}
+    let remaining=amount,allocated=0,targetCategory="",allocationMethod="",reason="";
+    const prior=indexed.filter(candidate=>{
+      if(isAdjust(candidate.r)||candidate.r.bank!==r.bank) return false;
+      if(item.ts!==null&&candidate.ts!==null) return candidate.ts<item.ts||(candidate.ts===item.ts&&candidate.index<item.index);
+      return candidate.index<item.index;
+    }).map(candidate=>{
+      const target=effectiveMap.get(candidate.r.id);
+      const available=!target?0:(side==="in"?Math.max(0,target.in):side==="out"?Math.max(0,target.out):0);
+      return {...candidate,target,available,category:String(candidate.r.category||"").trim()};
+    }).filter(x=>x.available>0&&x.category);
+    if(!side) reason="Tidak dialokasikan: periksa nilai Debit dan Credit pada baris adjustment.";
+    else if(!r.bank||r.bank==="BELUM TERBACA") reason="Tidak dialokasikan: Bank / QRIS pada baris adjustment belum terbaca.";
+    else if(!prior.length) reason="Tidak dialokasikan: tidak ada transaksi sebelumnya yang cocok pada Bank / QRIS ini.";
+    else{
+      const detailNorm=normalizeCategoryMatch(r.details);
+      const categories=[...new Set(prior.map(x=>x.category))];
+      const detailMatches=categories.map(category=>({category,norm:normalizeCategoryMatch(category)}))
+        .filter(x=>x.norm&&detailNorm.includes(x.norm)).sort((a,b)=>b.norm.length-a.norm.length);
+      if(detailMatches.length){
+        const longest=detailMatches[0].norm.length;
+        const best=detailMatches.filter(x=>x.norm.length===longest);
+        if(best.length===1){targetCategory=best[0].category;allocationMethod="nama Category di Details";}
+        else reason="Tidak dialokasikan: Details cocok dengan lebih dari satu Category.";
+      }else{
+        const exactMatches=prior.filter(x=>x.available===amount);
+        const exactCategories=[...new Set(exactMatches.map(x=>x.category))];
+        if(exactCategories.length===1){targetCategory=exactCategories[0];allocationMethod="nominal transaksi cocok persis";}
+        else if(exactCategories.length>1) reason="Tidak dialokasikan: nominal yang sama ditemukan pada beberapa Category.";
+        else if(categories.length===1){targetCategory=categories[0];allocationMethod="satu-satunya Category pada transaksi sebelumnya";}
+        else reason="Tidak dialokasikan: Category tujuan tidak bisa dipastikan dari Details atau nominal.";
+      }
+      if(targetCategory){
+        const targets=prior.filter(x=>x.category===targetCategory).sort((a,b)=>{
+          const ae=a.available===amount?1:0,be=b.available===amount?1:0;
+          if(ae!==be) return be-ae;
+          if(a.ts!==null&&b.ts!==null&&a.ts!==b.ts) return b.ts-a.ts;
           return b.index-a.index;
         });
-
-      for(const candidate of candidates){
-        const target = effectiveMap.get(candidate.r.id);
-        if(!target) continue;
-        const available = side === "in" ? Math.max(0,target.in) : Math.max(0,target.out);
-        const used = Math.min(available,remaining);
-        if(used <= 0) continue;
-
-        if(side === "in"){
-          target.in -= used;
-          target.deductedIn += used;
-        }else{
-          target.out -= used;
-          target.deductedOut += used;
+        for(const candidate of targets){
+          const target=effectiveMap.get(candidate.r.id);
+          if(!target) continue;
+          const available=side==="in"?Math.max(0,target.in):Math.max(0,target.out);
+          const used=Math.min(available,remaining);
+          if(used<=0) continue;
+          if(side==="in"){target.in-=used;target.deductedIn+=used;}
+          else{target.out-=used;target.deductedOut+=used;}
+          allocated+=used;remaining-=used;
+          if(remaining<=0) break;
         }
-
-        allocated += used;
-        remaining -= used;
-        if(remaining <= 0) break;
       }
-    }else if(side && r.bank === "BELUM TERBACA"){
-      effect = "Tidak dapat dialokasikan: Bank / QRIS pada baris adjustment belum terbaca.";
     }
-
-    const unallocated = Math.max(0,amount-allocated);
-    if(side){
-      effect = side === "in"
-        ? `Mengurangi Uang Masuk pada ${r.bank}`
-        : `Mengurangi Uang Keluar pada ${r.bank}`;
-      if(unallocated > 0) effect += ` · belum teralokasi ${money(unallocated)}`;
-      if(!r.bank || r.bank === "BELUM TERBACA") effect = "Tidak dapat dialokasikan: Bank / QRIS belum terbaca.";
+    const unallocated=Math.max(0,amount-allocated);
+    let effect=reason;
+    if(targetCategory){
+      effect=side==="in"
+        ? `Mengurangi Uang Masuk pada ${r.bank} · Category: ${targetCategory} · berdasarkan ${allocationMethod}`
+        : `Mengurangi Uang Keluar pada ${r.bank} · Category: ${targetCategory} · berdasarkan ${allocationMethod}`;
+      if(unallocated>0) effect+=` · belum teralokasi ${money(unallocated)}`;
     }
-
-    effectiveMap.set(r.id,{
-      out:0,
-      in:0,
-      adjusted:true,
-      source,
-      amount,
-      effect,
-      allocated,
-      unallocated,
-      targetSide:side,
-      deductedOut:0,
-      deductedIn:0
-    });
+    effectiveMap.set(r.id,{out:0,in:0,adjusted:true,source,amount,effect,allocated,unallocated,targetSide:side,targetCategory,allocationMethod,deductedOut:0,deductedIn:0});
   }
 }
-
 function effective(r){
   return effectiveMap.get(r.id) || {
     out:Number(r.debit) || 0,
@@ -464,6 +433,7 @@ function renderAdjust(data){
     return `<tr>
       <td>${esc(r.dateTime)}</td>
       <td>${bankBadge(r)}</td>
+      <td>${esc(e.targetCategory || "Belum ditentukan")}</td>
       <td><span class="badge adj">${e.source}</span></td>
       <td class="money adjust">${money(e.amount)}</td>
       <td class="money in">${money(e.allocated || 0)}</td>
@@ -532,6 +502,8 @@ function openDetail(id){
       <div class="key">Keluar Efektif</div><div class="out">${money(e.out)}</div>
       <div class="key">Masuk Efektif</div><div class="in">${money(e.in)}</div>
       <div class="key">Adjustment mengurangi baris ini</div><div>${money((e.deductedOut || 0)+(e.deductedIn || 0))}</div>
+      <div class="key">Category tujuan adjustment</div><div>${esc(e.targetCategory || "Belum ditentukan")}</div>
+      <div class="key">Metode pencocokan</div><div>${esc(e.allocationMethod || "—")}</div>
       <div class="key">Adjustment terpakai</div><div>${money(e.allocated || 0)}</div>
       <div class="key">Adjustment belum teralokasi</div><div class="out">${money(e.unallocated || 0)}</div>
       <div class="key">Dampak Adjustment</div><div>${esc(e.effect || "—")}</div>
@@ -550,20 +522,20 @@ function exportCSV(){
   }
 
   const q = v => `"${String(v??"").replaceAll('"','""')}"`;
-  const head = ["Date Time","Bank / QRIS","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Adjustment Terpakai","Dikurangi Adjustment","Adjustment Belum Teralokasi","Dampak Adjustment","Details"];
+  const head = ["Date Time","Bank / QRIS","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Category Tujuan Adjustment","Metode Pencocokan","Adjustment Terpakai","Dikurangi Adjustment","Adjustment Belum Teralokasi","Dampak Adjustment","Details"];
 
   const csv = [
     head.map(q).join(","),
     ...data.map(r=>{
       const e = effective(r);
-      return [r.dateTime,r.bank,e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",e.allocated || 0,(e.deductedOut || 0)+(e.deductedIn || 0),e.unallocated || 0,e.effect || "",r.details].map(q).join(",");
+      return [r.dateTime,r.bank,e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",e.targetCategory || "",e.allocationMethod || "",e.allocated || 0,(e.deductedOut || 0)+(e.deductedIn || 0),e.unallocated || 0,e.effect || "",r.details].map(q).join(",");
     })
   ].join("\n");
 
   const blob = new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "MegaNXS-V4.1-Rekap.csv";
+  a.download = "MegaNXS-V4.3-Rekap.csv";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),500);
 }
