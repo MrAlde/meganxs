@@ -314,8 +314,8 @@ function group(data,key){
   const m = new Map();
 
   for(const r of data){
-    const k = key==="bank"&&isAdjust(r)&&e.targetBank ? e.targetBank : (r[key] || "LAINNYA");
     const e = effective(r);
+    const k = key==="bank"&&isAdjust(r)&&e.targetBank ? e.targetBank : (r[key] || "LAINNYA");
 
     if(!m.has(k)) m.set(k,{name:k,count:0,out:0,in:0,adjust:0});
     const x = m.get(k);
