@@ -43,20 +43,150 @@ function isAdjust(r){
   return String(r.category || "").toUpperCase().includes("ADJUST KEMBALI");
 }
 
-function effective(r){
-  const d = Number(r.debit) || 0;
-  const c = Number(r.credit) || 0;
+let effectiveMap = new Map();
 
-  if(isAdjust(r)){
-    if(d > 0 && c <= 0){
-      return {out:0,in:-d,adjusted:true,source:"Debit",amount:d,effect:"Mengurangi Uang Masuk"};
-    }
-    if(c > 0 && d <= 0){
-      return {out:-c,in:0,adjusted:true,source:"Credit",amount:c,effect:"Mengurangi Uang Keluar"};
-    }
+function transactionTimestamp(r){
+  const s = String(r.dateTime || "").trim();
+  const months = {JAN:0,FEB:1,MAR:2,APR:3,MAY:4,JUN:5,JUL:6,AUG:7,SEP:8,OCT:9,NOV:10,DEC:11};
+  const m = s.match(/^(\\d{1,2})-([A-Za-z]{3})-(\\d{4})[ T]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?/);
+  if(m && months[m[2].toUpperCase()] !== undefined){
+    return new Date(Number(m[3]),months[m[2].toUpperCase()],Number(m[1]),Number(m[4]),Number(m[5]),Number(m[6] || 0)).getTime();
+  }
+  const iso = s.match(/^(\\d{4})-(\\d{2})-(\\d{2})(?:[ T]+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?/);
+  if(iso){
+    return new Date(Number(iso[1]),Number(iso[2])-1,Number(iso[3]),Number(iso[4] || 0),Number(iso[5] || 0),Number(iso[6] || 0)).getTime();
+  }
+  const parsed = Date.parse(s);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function rebuildEffectiveAmounts(){
+  effectiveMap = new Map();
+  const indexed = rows.map((r,index)=>({r,index,ts:transactionTimestamp(r)}));
+
+  for(const item of indexed){
+    const r = item.r;
+    if(isAdjust(r)) continue;
+    effectiveMap.set(r.id,{
+      out:Number(r.debit) || 0,
+      in:Number(r.credit) || 0,
+      adjusted:false,
+      source:"",
+      amount:0,
+      effect:"",
+      deductedOut:0,
+      deductedIn:0
+    });
   }
 
-  return {out:d,in:c,adjusted:false,source:"",amount:0,effect:""};
+  const adjustments = indexed
+    .filter(item=>isAdjust(item.r))
+    .sort((a,b)=>{
+      if(a.ts !== null && b.ts !== null && a.ts !== b.ts) return a.ts-b.ts;
+      return a.index-b.index;
+    });
+
+  for(const item of adjustments){
+    const r = item.r;
+    const d = Number(r.debit) || 0;
+    const c = Number(r.credit) || 0;
+    let side = "";
+    let source = "";
+    let amount = 0;
+    let effect = "";
+
+    if(d > 0 && c <= 0){
+      side = "in";
+      source = "Debit";
+      amount = d;
+    }else if(c > 0 && d <= 0){
+      side = "out";
+      source = "Credit";
+      amount = c;
+    }else{
+      source = "Perlu cek";
+      amount = Math.max(0,d) + Math.max(0,c);
+      effect = "Tidak dapat dialokasikan: periksa nilai Debit dan Credit.";
+    }
+
+    let remaining = amount;
+    let allocated = 0;
+
+    if(side && r.bank && r.bank !== "BELUM TERBACA"){
+      const candidates = indexed
+        .filter(candidate=>{
+          if(isAdjust(candidate.r) || candidate.r.bank !== r.bank) return false;
+          if(item.ts !== null && candidate.ts !== null){
+            return candidate.ts < item.ts || (candidate.ts === item.ts && candidate.index < item.index);
+          }
+          return candidate.index < item.index;
+        })
+        .sort((a,b)=>{
+          if(a.ts !== null && b.ts !== null && a.ts !== b.ts) return b.ts-a.ts;
+          return b.index-a.index;
+        });
+
+      for(const candidate of candidates){
+        const target = effectiveMap.get(candidate.r.id);
+        if(!target) continue;
+        const available = side === "in" ? Math.max(0,target.in) : Math.max(0,target.out);
+        const used = Math.min(available,remaining);
+        if(used <= 0) continue;
+
+        if(side === "in"){
+          target.in -= used;
+          target.deductedIn += used;
+        }else{
+          target.out -= used;
+          target.deductedOut += used;
+        }
+
+        allocated += used;
+        remaining -= used;
+        if(remaining <= 0) break;
+      }
+    }else if(side && r.bank === "BELUM TERBACA"){
+      effect = "Tidak dapat dialokasikan: Bank / QRIS pada baris adjustment belum terbaca.";
+    }
+
+    const unallocated = Math.max(0,amount-allocated);
+    if(side){
+      effect = side === "in"
+        ? `Mengurangi Uang Masuk pada ${r.bank}`
+        : `Mengurangi Uang Keluar pada ${r.bank}`;
+      if(unallocated > 0) effect += ` · belum teralokasi ${money(unallocated)}`;
+      if(!r.bank || r.bank === "BELUM TERBACA") effect = "Tidak dapat dialokasikan: Bank / QRIS belum terbaca.";
+    }
+
+    effectiveMap.set(r.id,{
+      out:0,
+      in:0,
+      adjusted:true,
+      source,
+      amount,
+      effect,
+      allocated,
+      unallocated,
+      targetSide:side,
+      deductedOut:0,
+      deductedIn:0
+    });
+  }
+}
+
+function effective(r){
+  return effectiveMap.get(r.id) || {
+    out:Number(r.debit) || 0,
+    in:Number(r.credit) || 0,
+    adjusted:false,
+    source:"",
+    amount:0,
+    effect:"",
+    allocated:0,
+    unallocated:0,
+    deductedOut:0,
+    deductedIn:0
+  };
 }
 
 function dateKey(s){
@@ -215,6 +345,7 @@ function renderCards(data){
   const inc = data.reduce((s,r)=>s+effective(r).in,0);
   const adjs = data.filter(isAdjust);
   const adjTotal = adjs.reduce((s,r)=>s+effective(r).amount,0);
+  const unallocatedTotal = adjs.reduce((s,r)=>s+effective(r).unallocated,0);
 
   $("#totalOut").textContent = money(out);
   $("#totalIn").textContent = money(inc);
@@ -223,7 +354,7 @@ function renderCards(data){
   $("#trxCount").textContent = num(data.length);
   $("#inCount").textContent = `${data.filter(r=>effective(r).in!==0).length} transaksi masuk efektif`;
   $("#outCount").textContent = `${data.filter(r=>effective(r).out!==0).length} transaksi keluar efektif`;
-  $("#adjustCount").textContent = `${adjs.length} adjust kembali`;
+  $("#adjustCount").textContent = `${adjs.length} adjust kembali · ${money(unallocatedTotal)} belum teralokasi`;
   $("#bankCount").textContent = `${new Set(data.map(r=>r.bank)).size} Bank / QRIS`;
 
   const unknown = data.filter(r=>!r.known);
@@ -248,7 +379,7 @@ function barHTML(items){
 
 function renderOverview(data){
   const bg = group(data,"bank");
-  const cg = group(data,"category");
+  const cg = group(data.filter(r=>!isAdjust(r)),"category");
 
   $("#bankBars").innerHTML = barHTML(bg);
   $("#categoryBars").innerHTML = barHTML(cg);
@@ -256,12 +387,14 @@ function renderOverview(data){
   const unknown = data.filter(r=>!r.known).length;
   const adj = data.filter(isAdjust).length;
   const normal = data.length - adj;
+  const unallocated = data.filter(isAdjust).reduce((s,r)=>s+effective(r).unallocated,0);
 
   $("#auditBox").innerHTML = `
     <div class="metric-line"><span>Transaksi normal</span><strong>${num(normal)}</strong></div>
     <div class="metric-line"><span>ADJUST KEMBALI</span><strong class="adjust">${num(adj)}</strong></div>
+    <div class="metric-line"><span>Adjustment belum teralokasi</span><strong class="${unallocated?"out":"in"}">${money(unallocated)}</strong></div>
     <div class="metric-line"><span>Bank / QRIS belum terbaca</span><strong class="${unknown?"out":"in"}">${num(unknown)}</strong></div>
-    <div class="metric-line"><span>Category unik</span><strong>${num(new Set(data.map(r=>r.category)).size)}</strong></div>
+    <div class="metric-line"><span>Category unik</span><strong>${num(new Set(data.filter(r=>!isAdjust(r)).map(r=>r.category)).size)}</strong></div>
     <div class="metric-line"><span>Bank / QRIS unik</span><strong>${num(new Set(data.map(r=>r.bank)).size)}</strong></div>
   `;
 }
@@ -288,7 +421,7 @@ function summaryTable(items,label){
 
 function renderSummaries(data){
   $("#bankSummary").innerHTML = summaryTable(group(data,"bank"),"Bank / QRIS");
-  $("#categorySummary").innerHTML = summaryTable(group(data,"category"),"Category");
+  $("#categorySummary").innerHTML = summaryTable(group(data.filter(r=>!isAdjust(r)),"category"),"Category");
 }
 
 function bankBadge(r){
@@ -310,7 +443,7 @@ function renderDetail(data){
       <td>${bankBadge(r)}</td>
       <td class="money out">${e.out!==0?money(e.out):"—"}</td>
       <td class="money in">${e.in!==0?money(e.in):"—"}</td>
-      <td>${esc(r.category)} ${e.adjusted?`<span class="badge adj">ADJUST</span>`:""}</td>
+      <td>${esc(r.category)} ${e.adjusted?`<span class="badge adj">ADJUST · ${money(e.allocated || 0)} terpakai</span>`:(e.deductedOut+e.deductedIn)>0?`<span class="badge adj">− ${money(e.deductedOut+e.deductedIn)} adjust</span>`:""}</td>
     </tr>`;
   }).join("");
 
@@ -333,6 +466,8 @@ function renderAdjust(data){
       <td>${bankBadge(r)}</td>
       <td><span class="badge adj">${e.source}</span></td>
       <td class="money adjust">${money(e.amount)}</td>
+      <td class="money in">${money(e.allocated || 0)}</td>
+      <td class="money out">${money(e.unallocated || 0)}</td>
       <td>${esc(e.effect)}</td>
     </tr>`;
   }).join("");
@@ -352,6 +487,7 @@ function renderAll(){
 function processData(sourceName=""){
   try{
     rows = parseInput($("#rawInput").value);
+    rebuildEffectiveAmounts();
     selectedBank = "";
     detailPage = 1;
     localStorage.setItem(STORAGE_KEY,$("#rawInput").value);
@@ -361,6 +497,7 @@ function processData(sourceName=""){
     setStatus(`${rows.length} transaksi berhasil dibaca${sourceName ? " · " + sourceName : ""}`,"ok");
   }catch(e){
     rows = [];
+    rebuildEffectiveAmounts();
     selectedBank = "";
     refreshOptions();
     renderAll();
@@ -394,6 +531,10 @@ function openDetail(id){
       <div class="key">Credit Asli</div><div>${money(r.credit)}</div>
       <div class="key">Keluar Efektif</div><div class="out">${money(e.out)}</div>
       <div class="key">Masuk Efektif</div><div class="in">${money(e.in)}</div>
+      <div class="key">Adjustment mengurangi baris ini</div><div>${money((e.deductedOut || 0)+(e.deductedIn || 0))}</div>
+      <div class="key">Adjustment terpakai</div><div>${money(e.allocated || 0)}</div>
+      <div class="key">Adjustment belum teralokasi</div><div class="out">${money(e.unallocated || 0)}</div>
+      <div class="key">Dampak Adjustment</div><div>${esc(e.effect || "—")}</div>
       <div class="key">Details</div><div class="detail-text">${esc(r.details)}</div>
     </div>
   `;
@@ -409,13 +550,13 @@ function exportCSV(){
   }
 
   const q = v => `"${String(v??"").replaceAll('"','""')}"`;
-  const head = ["Date Time","Bank / QRIS","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Details"];
+  const head = ["Date Time","Bank / QRIS","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Adjustment Terpakai","Dikurangi Adjustment","Adjustment Belum Teralokasi","Dampak Adjustment","Details"];
 
   const csv = [
     head.map(q).join(","),
     ...data.map(r=>{
       const e = effective(r);
-      return [r.dateTime,r.bank,e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",r.details].map(q).join(",");
+      return [r.dateTime,r.bank,e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",e.allocated || 0,(e.deductedOut || 0)+(e.deductedIn || 0),e.unallocated || 0,e.effect || "",r.details].map(q).join(",");
     })
   ].join("\n");
 
@@ -621,6 +762,7 @@ if(saved){
   $("#rawInput").value = saved;
   try{
     rows = parseInput(saved);
+    rebuildEffectiveAmounts();
     setStatus(`${rows.length} transaksi tersimpan`,"ok");
   }catch{}
 }
