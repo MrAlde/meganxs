@@ -69,7 +69,7 @@ function rebuildEffectiveAmounts(){
   for(const item of indexed){
     const r=item.r;
     if(isAdjust(r)) continue;
-    effectiveMap.set(r.id,{out:Number(r.debit)||0,in:Number(r.credit)||0,adjusted:false,source:"",amount:0,effect:"",deductedOut:0,deductedIn:0});
+    effectiveMap.set(r.id,{out:Number(r.debit)||0,in:Number(r.credit)||0,adjusted:false,source:"",amount:0,effect:"",deductedOut:0,deductedIn:0,targetBank:""});
   }
   const adjustments=indexed.filter(item=>isAdjust(item.r)).sort((a,b)=>{
     if(a.ts!==null&&b.ts!==null&&a.ts!==b.ts) return a.ts-b.ts;
@@ -81,9 +81,9 @@ function rebuildEffectiveAmounts(){
     if(d>0&&c<=0){side="in";source="Debit";amount=d;}
     else if(c>0&&d<=0){side="out";source="Credit";amount=c;}
     else{source="Perlu cek";amount=Math.max(0,d)+Math.max(0,c);}
-    let remaining=amount,allocated=0,targetCategory="",allocationMethod="",reason="";
-    const prior=indexed.filter(candidate=>{
-      if(isAdjust(candidate.r)||candidate.r.bank!==r.bank) return false;
+    let remaining=amount,allocated=0,targetCategory="",allocationMethod="",reason="",targetBank="";
+    const priorAll=indexed.filter(candidate=>{
+      if(isAdjust(candidate.r)) return false;
       if(item.ts!==null&&candidate.ts!==null) return candidate.ts<item.ts||(candidate.ts===item.ts&&candidate.index<item.index);
       return candidate.index<item.index;
     }).map(candidate=>{
@@ -91,34 +91,77 @@ function rebuildEffectiveAmounts(){
       const available=!target?0:(side==="in"?Math.max(0,target.in):side==="out"?Math.max(0,target.out):0);
       return {...candidate,target,available,category:String(candidate.r.category||"").trim()};
     }).filter(x=>x.available>0&&x.category);
-    if(!side) reason="Tidak dialokasikan: periksa nilai Debit dan Credit pada baris adjustment.";
-    else if(!r.bank||r.bank==="BELUM TERBACA") reason="Tidak dialokasikan: Bank / QRIS pada baris adjustment belum terbaca.";
-    else if(!prior.length) reason="Tidak dialokasikan: tidak ada transaksi sebelumnya yang cocok pada Bank / QRIS ini.";
-    else{
+    const prior=priorAll.filter(x=>x.r.bank===r.bank);
+    let allocationPool=[];
+    if(!side){
+      reason="Tidak dialokasikan: periksa nilai Debit dan Credit pada baris adjustment.";
+    }else{
       const detailNorm=normalizeCategoryMatch(r.details);
-      const categories=[...new Set(prior.map(x=>x.category))];
-      const detailMatches=categories.map(category=>({category,norm:normalizeCategoryMatch(category)}))
+      const sameBankCategories=[...new Set(prior.map(x=>x.category))];
+      const sameBankDetailMatches=sameBankCategories.map(category=>({category,norm:normalizeCategoryMatch(category)}))
         .filter(x=>x.norm&&detailNorm.includes(x.norm)).sort((a,b)=>b.norm.length-a.norm.length);
-      if(detailMatches.length){
-        const longest=detailMatches[0].norm.length;
-        const best=detailMatches.filter(x=>x.norm.length===longest);
-        if(best.length===1){targetCategory=best[0].category;allocationMethod="nama Category di Details";}
-        else reason="Tidak dialokasikan: Details cocok dengan lebih dari satu Category.";
+      if(sameBankDetailMatches.length){
+        const longest=sameBankDetailMatches[0].norm.length;
+        const best=sameBankDetailMatches.filter(x=>x.norm.length===longest);
+        if(best.length===1){
+          targetCategory=best[0].category;
+          allocationPool=prior.filter(x=>x.category===targetCategory);
+          allocationMethod="nama Category di Details pada Bank / QRIS yang sama";
+        }else reason="Tidak dialokasikan: Details cocok dengan lebih dari satu Category pada Bank / QRIS yang sama.";
       }else{
-        const exactMatches=prior.filter(x=>x.available===amount);
-        const exactCategories=[...new Set(exactMatches.map(x=>x.category))];
-        if(exactCategories.length===1){targetCategory=exactCategories[0];allocationMethod="nominal transaksi cocok persis";}
-        else if(exactCategories.length>1) reason="Tidak dialokasikan: nominal yang sama ditemukan pada beberapa Category.";
-        else if(categories.length===1){targetCategory=categories[0];allocationMethod="satu-satunya Category pada transaksi sebelumnya";}
-        else reason="Tidak dialokasikan: Category tujuan tidak bisa dipastikan dari Details atau nominal.";
+        const allCategories=[...new Set(priorAll.map(x=>x.category))];
+        const allDetailMatches=allCategories.map(category=>({category,norm:normalizeCategoryMatch(category)}))
+          .filter(x=>x.norm&&detailNorm.includes(x.norm)).sort((a,b)=>b.norm.length-a.norm.length);
+        if(allDetailMatches.length){
+          const longest=allDetailMatches[0].norm.length;
+          const best=allDetailMatches.filter(x=>x.norm.length===longest);
+          if(best.length===1){
+            targetCategory=best[0].category;
+            allocationPool=priorAll.filter(x=>x.category===targetCategory);
+            allocationMethod="nama Category di Details lintas Bank / QRIS";
+          }else reason="Tidak dialokasikan: Details cocok dengan lebih dari satu Category lintas Bank / QRIS.";
+        }else{
+          const exactSameBank=prior.filter(x=>x.available===amount);
+          const exactSameBankCategories=[...new Set(exactSameBank.map(x=>x.category))];
+          if(exactSameBankCategories.length===1){
+            targetCategory=exactSameBankCategories[0];
+            allocationPool=exactSameBank;
+            allocationMethod="nominal transaksi cocok persis pada Bank / QRIS yang sama";
+          }else if(exactSameBankCategories.length>1){
+            reason="Tidak dialokasikan: nominal yang sama ditemukan pada beberapa Category di Bank / QRIS yang sama.";
+          }else{
+            const exactAnyBank=priorAll.filter(x=>x.available===amount);
+            const exactAnyCategories=[...new Set(exactAnyBank.map(x=>x.category))];
+            if(exactAnyCategories.length===1){
+              targetCategory=exactAnyCategories[0];
+              allocationPool=exactAnyBank;
+              allocationMethod="nominal transaksi cocok persis lintas Bank / QRIS";
+            }else if(exactAnyCategories.length>1){
+              reason="Tidak dialokasikan: nominal yang sama ditemukan pada beberapa Category lintas Bank / QRIS.";
+            }else if(r.bank&&r.bank!=="BELUM TERBACA"&&sameBankCategories.length===1){
+              targetCategory=sameBankCategories[0];
+              allocationPool=prior.filter(x=>x.category===targetCategory);
+              allocationMethod="satu-satunya Category pada transaksi sebelumnya di Bank / QRIS yang sama";
+            }else if(!priorAll.length){
+              reason="Tidak dialokasikan: tidak ada transaksi sebelumnya yang memiliki nominal tersedia untuk dikoreksi.";
+            }else if(!r.bank||r.bank==="BELUM TERBACA"){
+              reason="Tidak dialokasikan: Bank / QRIS belum terbaca dan tidak ada nominal persis yang unik.";
+            }else if(!prior.length){
+              reason="Tidak dialokasikan: tidak ada transaksi sebelumnya pada Bank / QRIS yang sama dan nominal persis lintas Bank / QRIS tidak unik.";
+            }else{
+              reason="Tidak dialokasikan: Category tujuan tidak bisa dipastikan dari Details atau nominal.";
+            }
+          }
+        }
       }
-      if(targetCategory){
-        const targets=prior.filter(x=>x.category===targetCategory).sort((a,b)=>{
+      if(targetCategory&&allocationPool.length){
+        const targets=allocationPool.filter(x=>x.category===targetCategory).sort((a,b)=>{
           const ae=a.available===amount?1:0,be=b.available===amount?1:0;
           if(ae!==be) return be-ae;
           if(a.ts!==null&&b.ts!==null&&a.ts!==b.ts) return b.ts-a.ts;
           return b.index-a.index;
         });
+        const usedBanks=new Set();
         for(const candidate of targets){
           const target=effectiveMap.get(candidate.r.id);
           if(!target) continue;
@@ -127,20 +170,25 @@ function rebuildEffectiveAmounts(){
           if(used<=0) continue;
           if(side==="in"){target.in-=used;target.deductedIn+=used;}
           else{target.out-=used;target.deductedOut+=used;}
+          usedBanks.add(candidate.r.bank);
           allocated+=used;remaining-=used;
           if(remaining<=0) break;
         }
+        targetBank=[...usedBanks].filter(Boolean).join(", ");
       }
     }
     const unallocated=Math.max(0,amount-allocated);
     let effect=reason;
     if(targetCategory){
+      const bankLabel=targetBank||r.bank||"BELUM TERBACA";
+      const crossBank=targetBank.split(", ").some(name=>name&&name!==r.bank);
+      const bankContext=crossBank?"pada "+bankLabel+" (pencocokan lintas Bank / QRIS)":"pada "+bankLabel;
       effect=side==="in"
-        ? `Mengurangi Uang Masuk pada ${r.bank} · Category: ${targetCategory} · berdasarkan ${allocationMethod}`
-        : `Mengurangi Uang Keluar pada ${r.bank} · Category: ${targetCategory} · berdasarkan ${allocationMethod}`;
-      if(unallocated>0) effect+=` · belum teralokasi ${money(unallocated)}`;
+        ? "Mengurangi Uang Masuk "+bankContext+" · Category: "+targetCategory+" · berdasarkan "+allocationMethod
+        : "Mengurangi Uang Keluar "+bankContext+" · Category: "+targetCategory+" · berdasarkan "+allocationMethod;
+      if(unallocated>0) effect+=" · belum teralokasi "+money(unallocated);
     }
-    effectiveMap.set(r.id,{out:0,in:0,adjusted:true,source,amount,effect,allocated,unallocated,targetSide:side,targetCategory,allocationMethod,deductedOut:0,deductedIn:0});
+    effectiveMap.set(r.id,{out:0,in:0,adjusted:true,source,amount,effect,allocated,unallocated,targetSide:side,targetCategory,allocationMethod,targetBank,deductedOut:0,deductedIn:0});
   }
 }
 function effective(r){
@@ -154,7 +202,8 @@ function effective(r){
     allocated:0,
     unallocated:0,
     deductedOut:0,
-    deductedIn:0
+    deductedIn:0,
+    targetBank:""
   };
 }
 
@@ -250,13 +299,13 @@ function filtered(){
 
   return rows.filter(r=>{
     const e = effective(r);
-    if(selectedBank && r.bank !== selectedBank) return false;
+    if(selectedBank && r.bank !== selectedBank && !(isAdjust(r)&&(e.targetBank||"").split(", ").includes(selectedBank))) return false;
     if(cat && r.category !== cat) return false;
     if(dir === "out" && e.out === 0) return false;
     if(dir === "in" && e.in === 0) return false;
     if(dir === "adjust" && !e.adjusted) return false;
     if(date && r.dateKey !== date) return false;
-    if(q && !`${r.dateTime} ${r.details} ${r.category} ${r.bank}`.toLowerCase().includes(q)) return false;
+    if(q && !`${r.dateTime} ${r.details} ${r.category} ${r.bank} ${e.targetBank||""} ${e.targetCategory||""}`.toLowerCase().includes(q)) return false;
     return true;
   });
 }
@@ -265,7 +314,7 @@ function group(data,key){
   const m = new Map();
 
   for(const r of data){
-    const k = r[key] || "LAINNYA";
+    const k = key==="bank"&&isAdjust(r)&&e.targetBank ? e.targetBank : (r[key] || "LAINNYA");
     const e = effective(r);
 
     if(!m.has(k)) m.set(k,{name:k,count:0,out:0,in:0,adjust:0});
@@ -324,7 +373,7 @@ function renderCards(data){
   $("#inCount").textContent = `${data.filter(r=>effective(r).in!==0).length} transaksi masuk efektif`;
   $("#outCount").textContent = `${data.filter(r=>effective(r).out!==0).length} transaksi keluar efektif`;
   $("#adjustCount").textContent = `${adjs.length} adjust kembali · ${money(unallocatedTotal)} belum teralokasi`;
-  $("#bankCount").textContent = `${new Set(data.map(r=>r.bank)).size} Bank / QRIS`;
+  $("#bankCount").textContent = `${new Set(data.map(r=>isAdjust(r)&&effective(r).targetBank?effective(r).targetBank:r.bank)).size} Bank / QRIS`;
 
   const unknown = data.filter(r=>!r.known);
   $("#unknownAlert").style.display = unknown.length ? "flex" : "none";
@@ -394,7 +443,9 @@ function renderSummaries(data){
 }
 
 function bankBadge(r){
-  return `<span class="badge ${r.type==="qris"?"qris":r.type==="unknown"?"unknown":""}">${esc(r.bank)}</span>`;
+  const e=effective(r);
+  const label=isAdjust(r)&&e.targetBank&&e.targetBank!==r.bank ? `${r.bank} → ${e.targetBank}` : r.bank;
+  return `<span class="badge ${r.type==="qris"?"qris":r.type==="unknown"?"unknown":""}">${esc(label)}</span>`;
 }
 
 function renderDetail(data){
@@ -433,6 +484,7 @@ function renderAdjust(data){
     return `<tr>
       <td>${esc(r.dateTime)}</td>
       <td>${bankBadge(r)}</td>
+      <td>${esc(e.targetBank || "Belum ditentukan")}</td>
       <td>${esc(e.targetCategory || "Belum ditentukan")}</td>
       <td><span class="badge adj">${e.source}</span></td>
       <td class="money adjust">${money(e.amount)}</td>
@@ -502,6 +554,7 @@ function openDetail(id){
       <div class="key">Keluar Efektif</div><div class="out">${money(e.out)}</div>
       <div class="key">Masuk Efektif</div><div class="in">${money(e.in)}</div>
       <div class="key">Adjustment mengurangi baris ini</div><div>${money((e.deductedOut || 0)+(e.deductedIn || 0))}</div>
+      <div class="key">Bank / QRIS tujuan adjustment</div><div>${esc(e.targetBank || "Belum ditentukan")}</div>
       <div class="key">Category tujuan adjustment</div><div>${esc(e.targetCategory || "Belum ditentukan")}</div>
       <div class="key">Metode pencocokan</div><div>${esc(e.allocationMethod || "—")}</div>
       <div class="key">Adjustment terpakai</div><div>${money(e.allocated || 0)}</div>
@@ -522,20 +575,20 @@ function exportCSV(){
   }
 
   const q = v => `"${String(v??"").replaceAll('"','""')}"`;
-  const head = ["Date Time","Bank / QRIS","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Category Tujuan Adjustment","Metode Pencocokan","Adjustment Terpakai","Dikurangi Adjustment","Adjustment Belum Teralokasi","Dampak Adjustment","Details"];
+  const head = ["Date Time","Bank / QRIS","Bank / QRIS Tujuan Adjustment","Uang Keluar Efektif","Uang Masuk Efektif","Category","Debit Asli","Credit Asli","Adjust","Category Tujuan Adjustment","Metode Pencocokan","Adjustment Terpakai","Dikurangi Adjustment","Adjustment Belum Teralokasi","Dampak Adjustment","Details"];
 
   const csv = [
     head.map(q).join(","),
     ...data.map(r=>{
       const e = effective(r);
-      return [r.dateTime,r.bank,e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",e.targetCategory || "",e.allocationMethod || "",e.allocated || 0,(e.deductedOut || 0)+(e.deductedIn || 0),e.unallocated || 0,e.effect || "",r.details].map(q).join(",");
+      return [r.dateTime,r.bank,e.targetBank || "",e.out,e.in,r.category,r.debit,r.credit,e.adjusted?"YA":"TIDAK",e.targetCategory || "",e.allocationMethod || "",e.allocated || 0,(e.deductedOut || 0)+(e.deductedIn || 0),e.unallocated || 0,e.effect || "",r.details].map(q).join(",");
     })
   ].join("\n");
 
   const blob = new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "MegaNXS-V4.3-Rekap.csv";
+  a.download = "MegaNXS-V4.4-Rekap.csv";
   a.click();
   setTimeout(()=>URL.revokeObjectURL(a.href),500);
 }

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Rekap Mega — MegaNXS V4.3</title>
+<title>Rekap Mega — MegaNXS V4.4</title>
 <link rel="stylesheet" href="styles-v41.css">
 </head>
 <body>
@@ -13,7 +13,7 @@
       <div class="logo">NXS</div>
       <div>
         <h1>Rekap Mega</h1>
-        <div class="subtitle">MegaNXS V4.2 Professional · Excel XLSX · Bank / QRIS · Adjustment Matching</div>
+        <div class="subtitle">MegaNXS V4.4 Professional · Excel XLSX · Bank / QRIS · Adjustment Matching</div>
       </div>
     </div>
     <div class="actions"><button class="btn" id="exportBtn">Export CSV</button></div>
@@ -139,11 +139,11 @@
         <div><div class="panel-title">Audit ADJUST KEMBALI</div><div class="panel-note">Adjustment tetap terlihat untuk pengecekan.</div></div>
       </div>
       <div class="import-wrap">
-        <div class="note-box">Aturan baru: ADJUST KEMBALI hanya mengurangi transaksi sebelumnya pada Bank / QRIS dan Category yang cocok. Sistem mencocokkan nama Category pada Details; jika tidak tertulis, sistem mencari nominal transaksi yang cocok persis. Jika Category tidak dapat dipastikan, adjustment ditandai belum teralokasi dan tidak memotong kategori lain.</div>
+        <div class="note-box">Aturan ADJUST KEMBALI: sistem mengutamakan kecocokan nama Category di Details dan nominal persis pada Bank / QRIS yang sama. Jika tidak ada kecocokan nominal di Bank / QRIS yang sama, sistem boleh mencocokkan nominal persis yang unik pada Bank / QRIS lain (misalnya Adjustment dari OASIS yang mengoreksi FEE NXPAY). Jika ada lebih dari satu Category dengan nominal sama atau tujuan tidak pasti, adjustment ditandai belum teralokasi dan tidak memotong kategori lain.</div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date Time</th><th>Bank / QRIS</th><th>Category Tujuan</th><th>Sumber Asli</th><th style="text-align:right">Nominal Adjustment</th><th style="text-align:right">Terpakai</th><th style="text-align:right">Belum Teralokasi</th><th>Dampak Rekap</th></tr></thead>
+          <thead><tr><th>Date Time</th><th>Bank / QRIS Adjustment</th><th>Bank / QRIS Tujuan</th><th>Category Tujuan</th><th>Sumber Asli</th><th style="text-align:right">Nominal Adjustment</th><th style="text-align:right">Terpakai</th><th style="text-align:right">Belum Teralokasi</th><th>Dampak Rekap</th></tr></thead>
           <tbody id="adjustBody"></tbody>
         </table>
         <div class="empty" id="adjustEmpty">Tidak ada ADJUST KEMBALI pada data ini.</div>
@@ -151,7 +151,7 @@
     </div>
   </section>
 
-  <div class="footer">MegaNXS V4.2 Professional</div>
+  <div class="footer">MegaNXS V4.4 Professional</div>
 </div>
 
 <div class="modal" id="modal">
@@ -161,7 +161,7 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app-v41.js?v=43"></script>
+<script src="app-v41.js?v=44"></script>
 <script src="opening-filter.js"></script>
 </body>
 </html>

@@ -1,4 +1,4 @@
-MEGANXS V4.1 PROFESSIONAL
+MEGANXS V4.4 PROFESSIONAL
 =========================
 
 FITUR UTAMA
@@ -21,11 +21,16 @@ ATURAN BANK / QRIS
 - MANDIRI / MDR -> MDR
 - QRIS diprioritaskan: NXPAY/NXSPAY, OASIS, MINERA, STO.
 - Jika Details berisi QRIS sekaligus bank, QRIS yang dipakai.
+- Pada baris ADJUST KEMBALI, Bank / QRIS di Details dapat menunjukkan jalur sumber, bukan selalu transaksi fee yang dikoreksi.
 
 ATURAN ADJUST KEMBALI
 - ADJUST KEMBALI di Debit: Debit tidak dihitung sebagai Uang Keluar dan nominal mengurangi Uang Masuk.
 - ADJUST KEMBALI di Credit: Credit tidak dihitung sebagai Uang Masuk dan nominal mengurangi Uang Keluar.
 - Semua adjustment tetap ditampilkan di tab Adjustment agar dapat diaudit.
+- Pencocokan prioritas: nama Category yang jelas di Details pada Bank / QRIS yang sama; lalu nominal persis pada Bank / QRIS yang sama; lalu nominal persis yang unik lintas Bank / QRIS.
+- Pencocokan lintas Bank / QRIS hanya dilakukan jika nominal persis menunjuk ke satu Category unik. Jika nominal yang sama ditemukan pada beberapa Category, adjustment tidak dialokasikan.
+- Jika tidak ada nominal persis lintas Bank / QRIS, fallback satu-satunya Category hanya berlaku pada Bank / QRIS yang sama.
+- Tab Adjustment, detail transaksi, dan export menampilkan Bank / QRIS tujuan alokasi secara terpisah dari Bank / QRIS yang terbaca dari Details.
 
 FORMAT INPUT
 Date Time | Details | Debit | Credit | Category
