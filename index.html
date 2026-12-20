@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>Rekap Mega — MegaNXS V4.2</title>
+<title>Rekap Mega — MegaNXS V4.3</title>
 <link rel="stylesheet" href="styles-v41.css">
 </head>
 <body>
@@ -139,11 +139,11 @@
         <div><div class="panel-title">Audit ADJUST KEMBALI</div><div class="panel-note">Adjustment tetap terlihat untuk pengecekan.</div></div>
       </div>
       <div class="import-wrap">
-        <div class="note-box">Aturan baru: ADJUST KEMBALI hanya mengurangi transaksi sebelumnya pada Bank / QRIS yang sama. Debit adjustment mengurangi Uang Masuk (Credit); Credit adjustment mengurangi Uang Keluar (Debit). Pengurangan dialokasikan dari transaksi terbaru lebih dahulu, lalu dampaknya otomatis mengurangi Category asal. Sisa yang tidak menemukan saldo pasangan tetap ditampilkan sebagai belum teralokasi.</div>
+        <div class="note-box">Aturan baru: ADJUST KEMBALI hanya mengurangi transaksi sebelumnya pada Bank / QRIS dan Category yang cocok. Sistem mencocokkan nama Category pada Details; jika tidak tertulis, sistem mencari nominal transaksi yang cocok persis. Jika Category tidak dapat dipastikan, adjustment ditandai belum teralokasi dan tidak memotong kategori lain.</div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date Time</th><th>Bank / QRIS</th><th>Sumber Asli</th><th style="text-align:right">Nominal Adjustment</th><th style="text-align:right">Terpakai</th><th style="text-align:right">Belum Teralokasi</th><th>Dampak Rekap</th></tr></thead>
+          <thead><tr><th>Date Time</th><th>Bank / QRIS</th><th>Category Tujuan</th><th>Sumber Asli</th><th style="text-align:right">Nominal Adjustment</th><th style="text-align:right">Terpakai</th><th style="text-align:right">Belum Teralokasi</th><th>Dampak Rekap</th></tr></thead>
           <tbody id="adjustBody"></tbody>
         </table>
         <div class="empty" id="adjustEmpty">Tidak ada ADJUST KEMBALI pada data ini.</div>
@@ -161,7 +161,7 @@
   </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-<script src="app-v41.js?v=42"></script>
+<script src="app-v41.js?v=43"></script>
 <script src="opening-filter.js"></script>
 </body>
 </html>
