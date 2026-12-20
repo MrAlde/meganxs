@@ -44,7 +44,7 @@
       <textarea id="rawInput" spellcheck="false" placeholder="Date Time&#9;Details&#9;Debit&#9;Credit&#9;Category&#10;"></textarea>
 
       <div class="import-footer">
-        <div class="helper">QRIS diprioritaskan: NXPAY · OASIS · MINERA · STO. ADJUST KEMBALI dihitung sebagai pengurang sisi lawan. Opening Balance otomatis diabaikan.</div>
+        <div class="helper">QRIS diprioritaskan: NXPAY · OASIS · MINERA · STO. ADJUST KEMBALI mengurangi transaksi sebelumnya pada Bank / QRIS yang sama dan Category ikut terkoreksi. Opening Balance otomatis diabaikan.</div>
         <div class="actions">
           <button class="btn primary" id="processBtn">Rekap Now</button>
           <button class="btn danger" id="clearBtn">Bersihkan</button>
@@ -139,11 +139,11 @@
         <div><div class="panel-title">Audit ADJUST KEMBALI</div><div class="panel-note">Adjustment tetap terlihat untuk pengecekan.</div></div>
       </div>
       <div class="import-wrap">
-        <div class="note-box">Aturan: ADJUST KEMBALI di <b>Debit</b> → Debit tidak dihitung dan nominal menjadi pengurang Credit. ADJUST KEMBALI di <b>Credit</b> → Credit tidak dihitung dan nominal menjadi pengurang Debit.</div>
+        <div class="note-box">Aturan baru: ADJUST KEMBALI hanya mengurangi transaksi sebelumnya pada Bank / QRIS yang sama. Debit adjustment mengurangi Uang Masuk (Credit); Credit adjustment mengurangi Uang Keluar (Debit). Pengurangan dialokasikan dari transaksi terbaru lebih dahulu, lalu dampaknya otomatis mengurangi Category asal. Sisa yang tidak menemukan saldo pasangan tetap ditampilkan sebagai belum teralokasi.</div>
       </div>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>Date Time</th><th>Bank / QRIS</th><th>Sumber Asli</th><th style="text-align:right">Nominal</th><th>Dampak Rekap</th></tr></thead>
+          <thead><tr><th>Date Time</th><th>Bank / QRIS</th><th>Sumber Asli</th><th style="text-align:right">Nominal Adjustment</th><th style="text-align:right">Terpakai</th><th style="text-align:right">Belum Teralokasi</th><th>Dampak Rekap</th></tr></thead>
           <tbody id="adjustBody"></tbody>
         </table>
         <div class="empty" id="adjustEmpty">Tidak ada ADJUST KEMBALI pada data ini.</div>
