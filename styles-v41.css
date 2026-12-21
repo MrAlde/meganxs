@@ -161,3 +161,41 @@ tbody tr{transition:.15s}tbody tr:hover{background:rgba(123,140,255,.055)}tbody 
   .panel-head{align-items:flex-start;flex-direction:column}.dropzone{align-items:flex-start;flex-direction:column}
   .drop-left{align-items:flex-start}.detail-grid{grid-template-columns:1fr}.detail-grid .key{margin-top:5px}
 }
+
+/* Simple six-digit PIN gate */
+.pin-gate{
+  position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;
+  padding:20px;background:radial-gradient(circle at 50% 15%,rgba(73,100,160,.28),transparent 42%),#071326;
+}
+.pin-gate[hidden]{display:none!important}
+.pin-card{
+  width:min(410px,100%);padding:30px 26px 24px;border-radius:22px;
+  border:1px solid #294365;background:linear-gradient(160deg,#132541,#0c192d 72%);
+  box-shadow:0 28px 90px rgba(0,0,0,.48);text-align:center;color:#edf4ff;
+}
+.pin-logo{
+  width:58px;height:58px;margin:0 auto 14px;display:grid;place-items:center;border-radius:17px;
+  background:linear-gradient(145deg,#8a6cff,#5945c9);color:#fff;font-size:20px;font-weight:950;
+  letter-spacing:.04em;box-shadow:0 10px 30px rgba(103,82,226,.3);
+}
+.pin-kicker{font-size:10px;font-weight:900;letter-spacing:.18em;color:#91a9cd}
+.pin-card h2{font-size:23px;margin:12px 0 8px;color:#f5f8ff}
+.pin-description{font-size:12px;line-height:1.65;color:#aebed6;margin:0 auto 22px;max-width:310px}
+.pin-label{display:block;text-align:left;font-size:11px;font-weight:800;color:#c5d4eb;margin:0 0 8px}
+.pin-input{
+  width:100%;height:56px;border-radius:13px;border:1px solid #365477;background:#071426;
+  color:#fff;text-align:center;font-size:24px;font-weight:850;letter-spacing:.42em;
+  padding:8px 12px;outline:none;box-sizing:border-box;
+}
+.pin-input:focus{border-color:#927cff;box-shadow:0 0 0 3px rgba(146,124,255,.16)}
+.pin-confirm-wrap{margin-top:15px}
+.pin-confirm-wrap[hidden]{display:none}
+.pin-message{min-height:20px;margin:12px 0 8px;font-size:11px;line-height:1.5;color:#ffb6b6}
+.pin-message.ok{color:#8ce0b3}
+.pin-submit{
+  width:100%;height:48px;border:0;border-radius:12px;background:linear-gradient(135deg,#8068ed,#5c4acb);
+  color:#fff;font-size:13px;font-weight:900;cursor:pointer;margin-top:3px;
+}
+.pin-submit:disabled{opacity:.6;cursor:wait}
+.pin-footnote{font-size:10px;color:#7188aa;margin-top:18px}
+@media(max-width:480px){.pin-card{padding:26px 20px 22px}.pin-card h2{font-size:21px}}

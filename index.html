@@ -7,6 +7,26 @@
 <link rel="stylesheet" href="styles-v41.css">
 </head>
 <body>
+<div class="pin-gate" id="pinGate" role="dialog" aria-modal="true" aria-labelledby="pinGateTitle">
+  <div class="pin-card">
+    <div class="pin-logo">NXS</div>
+    <div class="pin-kicker">MEGANXS · AKSES TERKUNCI</div>
+    <h2 id="pinGateTitle">Buat PIN 6 Digit</h2>
+    <p class="pin-description" id="pinGateDescription">Buat PIN pribadi untuk membuka MegaNXS. PIN ini akan diminta setiap kali aplikasi dibuka.</p>
+    <form id="pinForm" autocomplete="off">
+      <label class="pin-label" for="pinFirst" id="pinFirstLabel">PIN baru</label>
+      <input class="pin-input" id="pinFirst" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" placeholder="••••••" required>
+      <div class="pin-confirm-wrap" id="pinConfirmWrap">
+        <label class="pin-label" for="pinConfirm">Ulangi PIN</label>
+        <input class="pin-input" id="pinConfirm" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="new-password" placeholder="••••••">
+      </div>
+      <div class="pin-message" id="pinMessage" role="status" aria-live="polite"></div>
+      <button class="pin-submit" id="pinSubmit" type="submit">Simpan PIN &amp; Masuk</button>
+    </form>
+    <div class="pin-footnote">PIN disimpan di browser/perangkat ini.</div>
+  </div>
+</div>
+
 <div class="app">
   <div class="topbar">
     <div class="brand">
@@ -163,5 +183,6 @@
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="app-v45.js"></script>
 <script src="opening-filter.js"></script>
+<script src="pin-lock.js?v=1"></script>
 </body>
 </html>

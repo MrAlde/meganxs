@@ -39,3 +39,11 @@ UPLOAD EXCEL
 - Pilih file .xlsx atau .xls langsung dari tombol Pilih File.
 - MegaNXS mencari sheet yang memiliki header Date Time, Details, Debit, Credit, Category.
 - Header dapat berada dalam 30 baris pertama sheet.
+
+
+AKSES PIN SEDERHANA
+- Pertama kali membuka aplikasi setelah fitur PIN dipasang, pengguna diminta membuat PIN 6 digit dan mengulanginya.
+- Pada pembukaan aplikasi berikutnya, PIN wajib dimasukkan sebelum dashboard dapat digunakan.
+- PIN disimpan sebagai hash PBKDF2-SHA256 di penyimpanan browser perangkat tersebut, bukan sebagai teks biasa.
+- Fitur ini adalah pengunci sederhana di sisi browser, bukan autentikasi server; jangan gunakan sebagai perlindungan untuk data yang sangat rahasia.
+- Jika data situs/browser dihapus, pengaturan PIN lokal juga dapat terhapus dan perlu dibuat ulang.
